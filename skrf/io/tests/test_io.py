@@ -60,6 +60,38 @@ class IOTestCase(unittest.TestCase):
             rf.io.write_all(d, dir=tempdir)
 
 
+    def test_read_all_written_objects(self):
+        """
+        read_all has to find the files of write_all, whatever the type of the objects.
+        """
+        cal = rf.data.one_port_cal
+        media = rf.media.DefinedGammaZ0(frequency=self.freq, gamma=1j*np.ones(101), z0=50*np.ones(101))
+        objs = {
+            'ntwk': self.ntwk1,
+            'freq': self.freq,
+            'media': media,
+            'cal': cal,
+            'ns': rf.networkSet.NetworkSet([self.ntwk1, self.ntwk2]),
+            'list': [self.ntwk1, self.ntwk2],
+        }
+        with tempfile.TemporaryDirectory() as tempdir:
+            rf.io.write_all(objs, dir=tempdir)
+            self.ntwk2.write_touchstone('touchstone', dir=tempdir)
+            (Path(tempdir) / 'notes.txt').write_text('not a skrf file')
+
+            out = rf.io.read_all(tempdir)
+            self.assertEqual(set(out), {*objs, 'touchstone'})
+            for name in ['ntwk', 'freq', 'media', 'ns', 'list']:
+                self.assertEqual(out[name], objs[name])
+            self.assertEqual(out['cal'].measured, cal.measured)
+
+            ns = rf.networkSet.NetworkSet.from_dir(tempdir)
+            self.assertEqual({ntwk.name for ntwk in ns}, {'ntwk1', 'touchstone'})
+
+    def test_read_all_ts(self):
+        out = rf.io.read_all(os.path.join(self.test_dir, 'ts'), contains='ex_17')
+        self.assertEqual(list(out), ['ex_17'])
+
     def test_readwrite_network(self):
         self.read_write(self.ntwk1)
 

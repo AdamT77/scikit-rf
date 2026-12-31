@@ -64,6 +64,7 @@ JSON
 """
 from __future__ import annotations
 
+import fnmatch
 import glob
 import inspect
 import json
@@ -87,6 +88,10 @@ from ..util import get_extn, get_fid
 logger = getLogger(__name__)
 
 
+# extensions of the files written by `write`, see `_get_extension`
+_PICKLE_EXTENSIONS = ("freq", "ntwk", "ns", "cal", "med", "p")
+
+
 def _get_extension(inst: Any) -> str:
     """File extension conventions for skrf objects.
     """
@@ -105,6 +110,12 @@ def _get_extension(inst: Any) -> str:
         if isinstance(inst, cls):
             return ext
     return "p"
+
+def _is_skrf_file(filename: str) -> bool:
+    """Tell from its extension if a file is a Touchstone file or was written by :func:`write`."""
+    is_snp = fnmatch.fnmatch(os.path.basename(filename), '*.s*p')
+    return is_snp or get_extn(filename) in ('ts', *_PICKLE_EXTENSIONS)
+
 
 def read(file, *args, **kwargs):
     r"""
@@ -260,7 +271,8 @@ def read_all(dir: str | Path = '.', sort = True, contains = None, f_unit = None,
     """
     Read all skrf objects in a directory.
 
-    Attempts to load all files in `dir`, using :func:`read`. Any file
+    Attempts to load all Touchstone files (`.sNp` and `.ts`) in `dir`, and all
+    files with one of the extensions used by :func:`write`. Any file
     that is not readable by skrf is skipped. Optionally, simple filtering
     can be achieved through the use of `contains` argument.
 
@@ -320,8 +332,9 @@ def read_all(dir: str | Path = '.', sort = True, contains = None, f_unit = None,
             if not dir.endswith(os.path.sep):
                 dir += os.path.sep
             dir += '**'
-        for filename in glob.iglob(os.path.join(dir, '*.s*p'), recursive=recursive):
-            filelist.append(filename)
+        for filename in glob.iglob(os.path.join(dir, '*'), recursive=recursive):
+            if _is_skrf_file(filename):
+                filelist.append(filename)
     else:
         filelist.extend(files)
 
